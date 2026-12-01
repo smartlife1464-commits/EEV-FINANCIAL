@@ -45,6 +45,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          # Version figée : identique au poste de développement (évite les ruptures d'une nouvelle stable)
+          flutter-version: 3.47.0
           channel: stable
           cache: true
       - run: flutter pub get
