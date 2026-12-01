@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState , useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../services/api';
@@ -7,6 +7,7 @@ import { formatFCFA, currencyLabel } from '../utils/formatters';
 import { ArrowUpCircle, CheckCircle2, ArrowLeft, AlertCircle, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import { uuidv4 } from '../utils/uuid';
 
 export const ExpenseForm: React.FC = () => {
   const navigate = useNavigate();
@@ -48,6 +49,9 @@ export const ExpenseForm: React.FC = () => {
 
   const isFundRestricted = selectedFund.code && selectedFund.code !== 'GENERAL';
 
+  // Référence unique de la saisie : un double envoi (double clic, nouvelle tentative) n'enregistre qu'une pièce
+  const clientRef = useRef(uuidv4());
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount || amount <= 0 || !Number.isInteger(amount)) {
@@ -70,6 +74,7 @@ export const ExpenseForm: React.FC = () => {
     setSubmitting(true);
     try {
       await api.createExpense({
+        clientRef: clientRef.current,
         categoryId,
         fundAccountId,
         amount,

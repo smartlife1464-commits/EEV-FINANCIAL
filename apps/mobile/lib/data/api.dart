@@ -39,15 +39,19 @@ class Api {
     };
 
     http.Response res;
+    final client = http.Client();
     try {
       final req = http.Request(method, uri)..headers.addAll(headers);
       if (body != null) req.body = jsonEncode(body);
-      final streamed = await http.Client().send(req).timeout(const Duration(seconds: 15));
-      res = await http.Response.fromStream(streamed);
+      final streamed = await client.send(req).timeout(const Duration(seconds: 15));
+      res = await http.Response.fromStream(streamed).timeout(const Duration(seconds: 30));
     } on TimeoutException {
       throw const ApiException('Le serveur met trop de temps à répondre. Vérifiez votre connexion.');
     } catch (_) {
       throw const ApiException('Impossible de joindre le serveur. Vérifiez votre connexion internet.');
+    } finally {
+      // Libère les connexions : un client jamais fermé garde ses sockets ouverts
+      client.close();
     }
 
     final text = utf8.decode(res.bodyBytes);

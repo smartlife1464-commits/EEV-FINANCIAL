@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 import '../../../core/format.dart';
 import '../../../core/models.dart';
 import '../../../core/theme/app_colors.dart';
@@ -42,6 +43,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     return (r[0], r[1]);
   }
 
+  /// Référence unique de cette saisie : un renvoi (réseau coupé, file hors-ligne) ne crée jamais de doublon.
+  final String _clientRef = const Uuid().v4();
+
   Future<void> _save(List<Map<String, dynamic>> funds) async {
     final fund = funds.where((f) => f.s('id') == _fundId).firstOrNull;
     String? error;
@@ -59,6 +63,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     if (error != null) return showToast(context, 'Formulaire incomplet', kind: ToastKind.error, detail: error);
 
     final payload = {
+      'clientRef': _clientRef,
       'categoryId': _categoryId,
       'fundAccountId': _fundId,
       'amount': _value,

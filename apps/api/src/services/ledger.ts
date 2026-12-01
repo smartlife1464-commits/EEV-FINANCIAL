@@ -16,6 +16,8 @@ import {
 } from '@eev/shared-types';
 import { createAuditLog } from './audit.js';
 import { campaignProgress } from '../routes/funds.routes.js';
+import { ledgerLock } from '../utils/mutex.js';
+import { pbString } from '../utils/http.js';
 
 export interface CreateFinancialEntryInput {
   serviceId?: string;
@@ -27,6 +29,8 @@ export interface CreateFinancialEntryInput {
   notes?: string;
   collectedAt: string;
   createdById: string;
+  /** Référence unique de l'appareil (idempotence de la synchronisation hors-ligne) */
+  clientRef?: string;
 }
 
 export interface InternalTransferInput {
@@ -40,6 +44,13 @@ export interface InternalTransferInput {
 export interface PayExpenseInput {
   expenseId: string;
   paymentMethod: PaymentMethod;
+  paymentReference?: string;
+  paidById: string;
+}
+
+export interface PayFixedOccurrenceInput {
+  occurrenceId: string;
+  paymentMethod: PaymentMethod | string;
   paymentReference?: string;
   paidById: string;
 }
@@ -64,8 +75,27 @@ export class LedgerService {
   /**
    * Enregistre une recette brute avec sa ventilation analytique non négociable.
    */
-  static async recordFinancialEntry(input: CreateFinancialEntryInput) {
+  static recordFinancialEntry(input: CreateFinancialEntryInput) {
+    return ledgerLock.run(() => LedgerService.recordFinancialEntryLocked(input));
+  }
+
+  private static async recordFinancialEntryLocked(input: CreateFinancialEntryInput) {
     await ensureAdminAuth();
+
+    // 0. Saisie déjà reçue (renvoi après une réponse perdue) : on renvoie l'existante, sans doublon
+    if (input.clientRef) {
+      const existing = await pb
+        .collection('financial_entries')
+        .getFirstListItem(`client_ref = "${pbString(input.clientRef)}"`)
+        .catch(() => null);
+      if (existing) {
+        const allocations = await pb
+          .collection('fund_allocations')
+          .getFullList({ filter: `financial_entry = "${existing.id}"` })
+          .catch(() => []);
+        return { entry: existing, allocations, split: null, duplicate: true as const };
+      }
+    }
 
     // 1. Récupérer la catégorie financière
     const category = await pb.collection('financial_categories').getOne(input.categoryId, {
@@ -111,6 +141,7 @@ export class LedgerService {
       status: FinancialEntryStatus.VALIDATED,
       collected_at: input.collectedAt,
       created_by: input.createdById,
+      client_ref: input.clientRef || '',
     });
 
     // 6. Enregistrer chaque affectation analytique et mettre à jour les soldes
@@ -169,6 +200,7 @@ export class LedgerService {
       entry: entryRecord,
       allocations: createdAllocations,
       split: splitResult,
+      duplicate: false as const,
     };
   }
 
@@ -176,7 +208,11 @@ export class LedgerService {
    * Effectue un transfert analytique interne entre compartiments.
    * Le solde physique consolidé de la caisse reste rigoureusement inchangé.
    */
-  static async recordInternalTransfer(input: InternalTransferInput) {
+  static recordInternalTransfer(input: InternalTransferInput) {
+    return ledgerLock.run(() => LedgerService.recordInternalTransferLocked(input));
+  }
+
+  private static async recordInternalTransferLocked(input: InternalTransferInput) {
     await ensureAdminAuth();
 
     const sourceFund = await pb.collection('fund_accounts').getOne(input.sourceFundId);
@@ -267,7 +303,11 @@ export class LedgerService {
   /**
    * Procède au décaissement effectif d'une dépense préalablement approuvée par le Leader.
    */
-  static async payExpense(input: PayExpenseInput) {
+  static payExpense(input: PayExpenseInput) {
+    return ledgerLock.run(() => LedgerService.payExpenseLocked(input));
+  }
+
+  private static async payExpenseLocked(input: PayExpenseInput) {
     await ensureAdminAuth();
 
     const expense = await pb.collection('expenses').getOne(input.expenseId, {
@@ -338,12 +378,11 @@ export class LedgerService {
    * Procède au décaissement effectif d'une échéance de charge fixe (après approbation).
    * Débite simultanément le solde physique de la caisse et le compartiment analytique concerné.
    */
-  static async payFixedOccurrence(input: {
-    occurrenceId: string;
-    paymentMethod: PaymentMethod | string;
-    paymentReference?: string;
-    paidById: string;
-  }) {
+  static payFixedOccurrence(input: PayFixedOccurrenceInput) {
+    return ledgerLock.run(() => LedgerService.payFixedOccurrenceLocked(input));
+  }
+
+  private static async payFixedOccurrenceLocked(input: PayFixedOccurrenceInput) {
     await ensureAdminAuth();
 
     const occ = await pb.collection('fixed_expense_occurrences').getOne(input.occurrenceId, {

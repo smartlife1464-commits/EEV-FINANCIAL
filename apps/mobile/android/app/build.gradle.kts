@@ -29,9 +29,16 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // HTTP non chiffré interdit en production (jeton de session et montants en clair sur le réseau).
+        // Autorisé en debug/profile pour joindre un serveur de développement local (http://10.0.2.2, LAN).
+        manifestPlaceholders["usesCleartextTraffic"] = "false"
     }
 
     buildTypes {
+        debug {
+            // Le type « profile » de Flutter est initialisé depuis debug : il hérite de cette valeur
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

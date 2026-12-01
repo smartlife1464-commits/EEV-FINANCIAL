@@ -1,14 +1,14 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { config } from '../config.js';
 
 /** Envoi d'emails transactionnels (codes de réinitialisation). Actif seulement si SMTP_HOST est défini. */
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 
 export function isMailConfigured(): boolean {
   return Boolean(config.smtp.host && config.smtp.from);
 }
 
-function getTransporter(): nodemailer.Transporter {
+function getTransporter(): Transporter {
   if (!transporter) {
     transporter = nodemailer.createTransport({
       host: config.smtp.host,

@@ -1,11 +1,12 @@
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { BrandName } from '../common/Brand';
 import { Outlet, Navigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { useAuth } from '../../context/AuthContext';
-import { OnboardingModal } from '../onboarding/OnboardingModal';
-import { PostLoginPreloader } from '../auth/PostLoginPreloader';
+// Animations Lottie (≈ 400 Ko) chargées à la demande, hors du paquet initial
+const OnboardingModal = lazy(() => import('../onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal })));
+const PostLoginPreloader = lazy(() => import('../auth/PostLoginPreloader').then((m) => ({ default: m.PostLoginPreloader })));
 
 export const AppLayout: React.FC = () => {
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -66,20 +67,23 @@ export const AppLayout: React.FC = () => {
 
       {/* Guide d'accueil animé Lottie à la première connexion ou à la demande */}
       <div className="print:hidden">
-        <OnboardingModal
-          isOpen={isOnboardingOpen}
-          onClose={() => setIsOnboardingOpen(false)}
-        />
+        {isOnboardingOpen && (
+          <Suspense fallback={null}>
+            <OnboardingModal isOpen onClose={() => setIsOnboardingOpen(false)} />
+          </Suspense>
+        )}
       </div>
 
       {/* Préchargement & Transition Lottie de 5 secondes rejouable à la demande */}
       {isPreloaderDemoOpen && user && (
         <div className="print:hidden">
-          <PostLoginPreloader
-            user={user}
-            durationMs={5000}
-            onComplete={() => setIsPreloaderDemoOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <PostLoginPreloader
+              user={user}
+              durationMs={5000}
+              onComplete={() => setIsPreloaderDemoOpen(false)}
+            />
+          </Suspense>
         </div>
       )}
     </div>

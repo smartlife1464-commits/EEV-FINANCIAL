@@ -9,6 +9,8 @@ export const config = {
   nodeEnv,
   isDevelopment: ['development', 'test'].includes(nodeEnv),
   pocketbaseUrl: process.env.POCKETBASE_URL || 'http://127.0.0.1:8090',
+  /** Proxys de confiance devant l'API : 1 = Nginx seul (docker/), 2 = Traefik + Nginx (Coolify) */
+  trustProxyHops: Math.max(1, parseInt(process.env.TRUST_PROXY_HOPS || '1', 10) || 1),
   pbAdminEmail: process.env.POCKETBASE_ADMIN_EMAIL || '',
   pbAdminPassword: process.env.POCKETBASE_ADMIN_PASSWORD || '',
   corsOrigin: (process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:3000')

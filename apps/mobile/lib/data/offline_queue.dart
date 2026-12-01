@@ -80,14 +80,19 @@ class OfflineQueue extends ChangeNotifier {
     var synced = 0;
     final next = <QueuedItem>[];
     for (final item in _items) {
+      // Recettes et dépenses : référence unique stable (l'identifiant de l'élément pour les saisies
+      // mises en file par une version antérieure) → le serveur ignore un renvoi déjà enregistré.
+      final data = item.kind == QueueKind.sheet || item.data['clientRef'] != null
+          ? item.data
+          : {...item.data, 'clientRef': item.id};
       try {
         switch (item.kind) {
           case QueueKind.entry:
-            await Api.createEntry(item.data);
+            await Api.createEntry(data);
           case QueueKind.expense:
-            await Api.createExpense(item.data);
+            await Api.createExpense(data);
           case QueueKind.sheet:
-            await Api.createSheet(item.data);
+            await Api.createSheet(data);
         }
         synced++;
       } on ApiException catch (e) {

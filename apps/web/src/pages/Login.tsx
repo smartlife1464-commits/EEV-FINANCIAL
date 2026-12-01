@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -21,7 +21,9 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { UserRole } from '@eev/shared-types';
-import { PostLoginPreloader } from '../components/auth/PostLoginPreloader';
+const PostLoginPreloader = lazy(() =>
+  import('../components/auth/PostLoginPreloader').then((m) => ({ default: m.PostLoginPreloader }))
+);
 import { usePlatform } from '../context/PlatformContext';
 import { Church } from 'lucide-react';
 
@@ -102,11 +104,13 @@ export const Login: React.FC = () => {
   // Affichage plein écran de l'animation Lottie de 5 secondes après connexion
   if (pendingAuth) {
     return (
-      <PostLoginPreloader
-        user={pendingAuth.user}
-        durationMs={5000}
-        onComplete={handlePreloaderComplete}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-[#091338]" />}>
+        <PostLoginPreloader
+          user={pendingAuth.user}
+          durationMs={5000}
+          onComplete={handlePreloaderComplete}
+        />
+      </Suspense>
     );
   }
 

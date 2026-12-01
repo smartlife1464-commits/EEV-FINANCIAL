@@ -90,6 +90,12 @@ export const ExpensesList: React.FC = () => {
     queryKey: ['expense-categories'],
     queryFn: () => api.getExpenseCategories(),
   });
+  // Catégories du référentiel (Console plateforme → Référentiels), et non une liste écrite en dur :
+  // une catégorie ajoutée ou renommée par l'administrateur apparaît aussitôt dans les formulaires.
+  const activeCategories = (expenseCategories as any[]).filter((c) => c.is_active !== false);
+  const fixedCategoryNames: string[] = activeCategories.filter((c) => c.type === 'fixed').map((c) => c.name);
+  const variableCategoryNames: string[] = activeCategories.filter((c) => c.type !== 'fixed').map((c) => c.name);
+
 
   // Règle d'or : les charges courantes sont financées par le Fonds Général (80%)
   const generalFundId = (funds.find((f: any) => f.code === 'GENERAL') || funds[0])?.id || '';
@@ -118,8 +124,8 @@ export const ExpensesList: React.FC = () => {
 
   // État formulaire Création Charge Fixe
   const [newFixedName, setNewFixedName] = useState('');
-  const [newFixedCategory, setNewFixedCategory] = useState('Loyer');
-  const [newFixedAmount, setNewFixedAmount] = useState<number>(150000);
+  const [newFixedCategory, setNewFixedCategory] = useState('');
+  const [newFixedAmount, setNewFixedAmount] = useState<number>(0);
   const [newFixedFrequency, setNewFixedFrequency] = useState('monthly');
   const [newFixedDueDay, setNewFixedDueDay] = useState<number>(5);
   const [newFixedStartDate, setNewFixedStartDate] = useState(new Date().toISOString().split('T')[0]);
@@ -130,16 +136,16 @@ export const ExpensesList: React.FC = () => {
 
   // État formulaire Création Dépense Variable
   const [newVarTitle, setNewVarTitle] = useState('');
-  const [newVarCategory, setNewVarCategory] = useState('Transport');
-  const [newVarAmount, setNewVarAmount] = useState<number>(25000);
+  const [newVarCategory, setNewVarCategory] = useState('');
+  const [newVarAmount, setNewVarAmount] = useState<number>(0);
   const [newVarFundId, setNewVarFundId] = useState(funds[0]?.id || '');
   const [newVarBeneficiary, setNewVarBeneficiary] = useState('');
   const [newVarPurpose, setNewVarPurpose] = useState('');
   const [submittingVar, setSubmittingVar] = useState(false);
 
   // État formulaire Budget Variable
-  const [budgetCat, setBudgetCat] = useState('Transport');
-  const [budgetAmount, setBudgetAmount] = useState<number>(100000);
+  const [budgetCat, setBudgetCat] = useState('');
+  const [budgetAmount, setBudgetAmount] = useState<number>(0);
   const [budgetThreshold, setBudgetThreshold] = useState<number>(80);
   const [submittingBudget, setSubmittingBudget] = useState(false);
 
@@ -240,8 +246,8 @@ export const ExpensesList: React.FC = () => {
 
   const handleCreateFixed = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newFixedName || newFixedAmount <= 0) {
-      toast.error('Veuillez renseigner un nom et un montant valide.');
+    if (!newFixedName || !newFixedCategory || newFixedAmount <= 0) {
+      toast.error('Veuillez renseigner un nom, une catégorie et un montant valide.');
       return;
     }
     setSubmittingFixed(true);
@@ -273,8 +279,8 @@ export const ExpensesList: React.FC = () => {
 
   const handleCreateVariable = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newVarAmount <= 0 || !newVarBeneficiary || !newVarPurpose) {
-      toast.error('Veuillez renseigner un montant, un bénéficiaire et un motif.');
+    if (!newVarCategory || newVarAmount <= 0 || !newVarBeneficiary || !newVarPurpose) {
+      toast.error('Veuillez renseigner une catégorie, un montant, un bénéficiaire et un motif.');
       return;
     }
     setSubmittingVar(true);
@@ -308,6 +314,10 @@ export const ExpensesList: React.FC = () => {
 
   const handleCreateBudget = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!budgetCat || budgetAmount <= 0) {
+      toast.error('Veuillez choisir une catégorie et un montant de budget valide.');
+      return;
+    }
     setSubmittingBudget(true);
     try {
       const now = new Date();
@@ -1022,13 +1032,12 @@ export const ExpensesList: React.FC = () => {
                     onChange={(e) => setNewFixedCategory(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#080E25] border border-slate-200 dark:border-[#16214A] text-xs outline-none focus:ring-2 focus:ring-amber-400"
                   >
-                    <option value="Loyer">Loyer</option>
-                    <option value="Eau">Eau</option>
-                    <option value="Électricité">Électricité</option>
-                    <option value="Internet">Internet</option>
-                    <option value="Abonnements">Abonnements</option>
-                    <option value="Entretien récurrent">Entretien récurrent</option>
-                    <option value="Autres charges régulières">Autres charges régulières</option>
+                    <option value="">Choisir une catégorie…</option>
+                    {fixedCategoryNames.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -1038,7 +1047,7 @@ export const ExpensesList: React.FC = () => {
                     type="number"
                     required
                     min="1"
-                    value={newFixedAmount}
+                    value={newFixedAmount || ''}
                     onChange={(e) => setNewFixedAmount(parseInt(e.target.value) || 0)}
                     className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#080E25] border border-slate-200 dark:border-[#16214A] text-xs font-bold outline-none focus:ring-2 focus:ring-amber-400"
                   />
@@ -1152,20 +1161,12 @@ export const ExpensesList: React.FC = () => {
                   onChange={(e) => setNewVarCategory(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#080E25] border border-slate-200 dark:border-[#16214A] text-xs outline-none focus:ring-2 focus:ring-amber-400"
                 >
-                  <option value="Transport">Transport</option>
-                  <option value="Nutrition">Nutrition</option>
-                  <option value="Aide">Aide</option>
-                  <option value="Logistique">Logistique</option>
-                  <option value="Santé">Santé</option>
-                  <option value="Communication">Communication</option>
-                  <option value="Matériel">Matériel</option>
-                  <option value="Entretien exceptionnel">Entretien exceptionnel</option>
-                  <option value="Évangélisation">Évangélisation</option>
-                  <option value="Mission">Mission</option>
-                  <option value="Hébergement">Hébergement</option>
-                  <option value="Formation">Formation</option>
-                  <option value="Événements">Événements</option>
-                  <option value="Autres dépenses">Autres dépenses</option>
+                  <option value="">Choisir une catégorie…</option>
+                  {variableCategoryNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -1176,7 +1177,7 @@ export const ExpensesList: React.FC = () => {
                     type="number"
                     required
                     min="1"
-                    value={newVarAmount}
+                    value={newVarAmount || ''}
                     onChange={(e) => setNewVarAmount(parseInt(e.target.value) || 0)}
                     className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-[#080E25] border border-slate-200 dark:border-[#16214A] text-xs font-bold outline-none focus:ring-2 focus:ring-amber-400"
                   />
@@ -1251,13 +1252,12 @@ export const ExpensesList: React.FC = () => {
                   onChange={(e) => setBudgetCat(e.target.value)}
                   className="w-full px-3 py-2 rounded-2xl bg-slate-50 dark:bg-[#080E25] border border-slate-200 dark:border-[#16214A] text-xs"
                 >
-                  <option value="Transport">Transport</option>
-                  <option value="Nutrition">Nutrition</option>
-                  <option value="Aide">Aide</option>
-                  <option value="Logistique">Logistique</option>
-                  <option value="Santé">Santé</option>
-                  <option value="Communication">Communication</option>
-                  <option value="Matériel">Matériel</option>
+                  <option value="">Choisir une catégorie…</option>
+                  {variableCategoryNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -1266,7 +1266,7 @@ export const ExpensesList: React.FC = () => {
                 <input
                   type="number"
                   min="1"
-                  value={budgetAmount}
+                  value={budgetAmount || ''}
                   onChange={(e) => setBudgetAmount(parseInt(e.target.value) || 0)}
                   className="w-full px-3 py-2 rounded-2xl bg-slate-50 dark:bg-[#080E25] border border-slate-200 dark:border-[#16214A] text-xs font-bold"
                 />
