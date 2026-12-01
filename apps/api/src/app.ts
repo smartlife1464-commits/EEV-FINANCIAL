@@ -16,8 +16,10 @@ import { platformRoutes } from './routes/platform.routes.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = fastify({
-    // Derrière le proxy Nginx : adresse IP réelle du client (journal d'audit, limiteur de tentatives)
-    trustProxy: !config.isDevelopment,
+    // Derrière le(s) proxy(s) : adresse IP réelle du client (journal d'audit, limiteur de tentatives).
+    // Nombre de proxys de confiance, et non « true » : avec « true », l'adresse la plus à gauche de
+    // X-Forwarded-For — fournie par le client — serait retenue et le limiteur contournable.
+    trustProxy: config.isDevelopment ? false : (_address: string, hop: number) => hop < config.trustProxyHops,
     logger: {
       level: config.nodeEnv === 'development' ? 'info' : 'warn',
     },

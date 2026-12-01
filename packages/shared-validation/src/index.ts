@@ -55,6 +55,8 @@ export const financialEntrySchema = z.object({
   donorName: z.string().optional(),
   notes: z.string().optional(),
   collectedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}/, 'Date de collecte invalide'),
+  /** Identifiant unique généré par l'appareil : une saisie renvoyée (synchronisation hors-ligne) n'est jamais enregistrée deux fois */
+  clientRef: z.string().uuid('Référence client invalide').optional(),
 });
 
 export const createExpenseSchema = z.object({
@@ -65,6 +67,8 @@ export const createExpenseSchema = z.object({
   purpose: z.string().min(3, 'Le motif ou la justification est obligatoire'),
   receiptUrl: z.string().optional(),
   status: z.nativeEnum(ExpenseStatus).default(ExpenseStatus.PENDING_APPROVAL),
+  /** Identifiant unique généré par l'appareil : une saisie renvoyée (synchronisation hors-ligne) n'est jamais enregistrée deux fois */
+  clientRef: z.string().uuid('Référence client invalide').optional(),
 });
 
 export const approveExpenseSchema = z.object({

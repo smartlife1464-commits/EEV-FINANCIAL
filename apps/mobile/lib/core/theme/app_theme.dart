@@ -71,9 +71,11 @@ abstract final class AppTheme {
         ),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.gold),
-      pageTransitionsTheme: const PageTransitionsTheme(builders: {
-        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      // Transitions par défaut de Flutter (Cupertino sur iOS) sans nommer CupertinoPageTransitionsBuilder,
+      // déplacé de material vers cupertino selon les versions du SDK.
+      pageTransitionsTheme: PageTransitionsTheme(builders: {
+        ...const PageTransitionsTheme().builders,
+        TargetPlatform.android: const FadeForwardsPageTransitionsBuilder(),
       }),
     );
   }

@@ -1,0 +1,56 @@
+# Vérifications automatiques de chaque pull request et de main : types, tests, build web, mobile.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web-api:
+    name: API, règles métier et web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Vérification des types
+        run: pnpm typecheck
+      - name: Tests (règles métier, API)
+        run: pnpm test
+      - name: Build de l'application web
+        run: pnpm --filter @eev/web build
+      - name: Dépendances vulnérables (niveau élevé)
+        run: pnpm audit --prod --audit-level high || echo "::warning::Des dépendances vulnérables restent à mettre à jour (voir pnpm audit)."
+
+  mobile:
+    name: Application mobile
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          # Version figée : identique au poste de développement (évite les ruptures d'une nouvelle stable)
+          flutter-version: 3.47.0
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Analyse statique
+        run: flutter analyze
+      - name: Tests
+        run: flutter test

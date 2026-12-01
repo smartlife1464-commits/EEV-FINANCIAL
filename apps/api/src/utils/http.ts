@@ -13,12 +13,29 @@ export function isProtocolRole(role?: string): boolean {
 export function sendServiceError(reply: FastifyReply, err: unknown, fallbackMessage: string) {
   const e = err as { status?: number; message?: string; response?: { message?: string } };
   const status = e?.status && e.status >= 400 && e.status < 500 ? e.status : e?.status === 0 ? 503 : 500;
+  // 4xx : message de validation PocketBase, utile à l'utilisateur. 5xx : message générique (le détail
+  // technique — chemins, requêtes, pile — reste dans le journal du serveur, jamais dans la réponse).
   const message =
     status === 503
       ? 'Base de données indisponible : vérifiez que PocketBase est démarré.'
-      : e?.response?.message || e?.message || fallbackMessage;
+      : status >= 500
+        ? fallbackMessage
+        : e?.response?.message || e?.message || fallbackMessage;
   reply.log.error({ err }, fallbackMessage);
   return reply.status(status).send({ error: status === 404 ? 'Enregistrement introuvable.' : message });
+}
+
+/**
+ * Erreur d'une opération métier : une règle de gestion refusée (`throw new Error('Solde insuffisant…')`)
+ * est renvoyée en 400 avec son message ; une erreur PocketBase ou une erreur de programmation passe par
+ * `sendServiceError` (message générique en 5xx).
+ */
+export function sendOperationError(reply: FastifyReply, err: unknown, fallbackMessage: string) {
+  const isBusinessRule = err instanceof Error && err.constructor === Error && (err as { status?: number }).status === undefined;
+  if (isBusinessRule) {
+    return reply.status(400).send({ error: (err as Error).message || fallbackMessage });
+  }
+  return sendServiceError(reply, err, fallbackMessage);
 }
 
 /** Convertit les anciennes valeurs de période (monthly, quarterly…) vers les clés analytiques */

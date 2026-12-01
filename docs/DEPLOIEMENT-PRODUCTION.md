@@ -13,6 +13,7 @@ Copiez [`.env.example`](../.env.example) en `.env` à la racine et remplissez :
 | `POCKETBASE_ADMIN_EMAIL` / `POCKETBASE_ADMIN_PASSWORD` | superutilisateur PocketBase utilisé par l’API (12 caractères minimum) |
 | `SETUP_TOKEN` | jeton de l’assistant d’installation (16 caractères minimum) |
 | `CORS_ORIGIN` | domaine public, ex. `https://gestion.mon-eglise.org` (jamais `*`) |
+| `TRUST_PROXY_HOPS` | proxys de confiance devant l’API : `1` (Nginx seul), `2` (Coolify : Traefik + Nginx) |
 | `SMTP_*` | facultatif : envoi des codes de réinitialisation du mot de passe |
 
 L’API **refuse de démarrer** en production si un secret manque, est trop court ou si `CORS_ORIGIN` vaut `*`.
@@ -81,3 +82,8 @@ compile les images `pocketbase`, `api` et `web` à chaque push sur `main` et les
   `SERVICE_PASSWORD_SETUPTOKEN` (jeton de l’assistant d’installation), onglet *Environment Variables*.
 - Redéploiement automatique après publication des images : secrets du dépôt `COOLIFY_DEPLOY_URL` et `COOLIFY_TOKEN`.
 - Revenir à une version précise : variable `EEV_IMAGE_TAG=sha-<commit>` dans Coolify, puis redéployer.
+
+## 8. Audit de décembre 2026
+
+Le rapport complet (spécification technique, constats, corrections, axes d’amélioration et propositions de
+fonctionnalités) est disponible dans [`rapport-audit-2026-12.pdf`](rapport-audit-2026-12.pdf).

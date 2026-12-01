@@ -18,11 +18,12 @@ import {
   createExpenseBudgetSchema,
 } from '@eev/shared-validation';
 import { LedgerService } from '../services/ledger.js';
+import { ledgerLock } from '../utils/mutex.js';
 import { authenticateRequest, requirePermission, requireRoles } from '../middleware/auth.js';
 import { UserRole, ExpenseStatus, AuditAction } from '@eev/shared-types';
 import { pb, ensureAdminAuth } from '../services/pocketbase.js';
 import { createAuditLog } from '../services/audit.js';
-import { sendServiceError, pbString, withRelationsList } from '../utils/http.js';
+import { sendServiceError, sendOperationError, pbString, withRelationsList } from '../utils/http.js';
 import { config } from '../config.js';
 import { expenseCategoryName } from '../services/analytics.service.js';
 
@@ -111,11 +112,12 @@ export async function financeRoutes(app: FastifyInstance) {
           notes: parsed.data.notes,
           collectedAt: parsed.data.collectedAt,
           createdById: getSafeUserId(request.user),
+          clientRef: parsed.data.clientRef,
         });
 
-        return reply.status(201).send(result);
+        return reply.status(result.duplicate ? 200 : 201).send(result);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors de l’enregistrement de la recette.' });
+        return sendOperationError(reply, err, 'Erreur lors de l’enregistrement de la recette.');
       }
     }
   );
@@ -146,23 +148,38 @@ export async function financeRoutes(app: FastifyInstance) {
 
       try {
         await ensureAdminAuth();
-        const expNumber = await LedgerService.nextNumber('expenses', 'expense_number', 'DEP', 5);
-        const category = await pb.collection('expense_categories').getOne(parsed.data.categoryId).catch(() => null);
+        const clientRef = parsed.data.clientRef;
+        const result = await ledgerLock.run(async () => {
+          // Demande déjà reçue (renvoi de la file hors-ligne après une réponse perdue) : pas de doublon
+          if (clientRef) {
+            const existing = await pb
+              .collection('expenses')
+              .getFirstListItem(`client_ref = "${pbString(clientRef)}"`)
+              .catch(() => null);
+            if (existing) return { expense: existing, expNumber: existing.expense_number as string, duplicate: true };
+          }
+          const expNumber = await LedgerService.nextNumber('expenses', 'expense_number', 'DEP', 5);
+          const category = await pb.collection('expense_categories').getOne(parsed.data.categoryId).catch(() => null);
 
-        const expense = await pb.collection('expenses').create({
-          expense_number: expNumber,
-          expense_type: category?.type || 'variable',
-          category: parsed.data.categoryId,
-          category_name: category?.name || '',
-          fund_account: parsed.data.fundAccountId,
-          amount: parsed.data.amount,
-          beneficiary: parsed.data.beneficiary,
-          purpose: parsed.data.purpose,
-          expense_date: new Date().toISOString().split('T')[0],
-          receipt_url: parsed.data.receiptUrl || '',
-          status: ExpenseStatus.PENDING_APPROVAL,
-          requested_by: getSafeUserId(request.user),
+          const expense = await pb.collection('expenses').create({
+            expense_number: expNumber,
+            expense_type: category?.type || 'variable',
+            category: parsed.data.categoryId,
+            category_name: category?.name || '',
+            fund_account: parsed.data.fundAccountId,
+            amount: parsed.data.amount,
+            beneficiary: parsed.data.beneficiary,
+            purpose: parsed.data.purpose,
+            expense_date: new Date().toISOString().split('T')[0],
+            receipt_url: parsed.data.receiptUrl || '',
+            status: ExpenseStatus.PENDING_APPROVAL,
+            requested_by: getSafeUserId(request.user),
+            client_ref: clientRef || '',
+          });
+          return { expense, expNumber, duplicate: false };
         });
+        const { expense, expNumber } = result;
+        if (result.duplicate) return reply.status(200).send(expense);
 
         await createAuditLog({
           userId: request.user!.id,
@@ -174,7 +191,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.status(201).send(expense);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors de la création de la dépense.' });
+        return sendOperationError(reply, err, 'Erreur lors de la création de la dépense.');
       }
     }
   );
@@ -245,7 +262,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.send(updated);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors du traitement de l’approbation.' });
+        return sendOperationError(reply, err, 'Erreur lors du traitement de l’approbation.');
       }
     }
   );
@@ -271,7 +288,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.send(result);
       } catch (err: any) {
-        return reply.status(400).send({ error: err?.message || 'Erreur lors du paiement de la dépense.' });
+        return sendOperationError(reply, err, 'Erreur lors du paiement de la dépense.');
       }
     }
   );
@@ -297,7 +314,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.status(201).send(transfer);
       } catch (err: any) {
-        return reply.status(400).send({ error: err?.message || 'Erreur lors de l’exécution du transfert.' });
+        return sendOperationError(reply, err, 'Erreur lors de l’exécution du transfert.');
       }
     }
   );
@@ -370,7 +387,6 @@ export async function financeRoutes(app: FastifyInstance) {
       try {
         await ensureAdminAuth();
         const reconciliation = calculateCashReconciliation(body.breakdown, theoretical);
-        const pvNumber = await LedgerService.nextNumber('cash_closings', 'pv_number', 'PV', 5);
         const b: any = body.breakdown;
 
         if (reconciliation.status !== 'balanced' && !body.notes?.trim()) {
@@ -379,8 +395,8 @@ export async function financeRoutes(app: FastifyInstance) {
           });
         }
 
-        const record = await pb.collection('cash_closings').create({
-          pv_number: pvNumber,
+        const record = await ledgerLock.run(async () => pb.collection('cash_closings').create({
+          pv_number: await LedgerService.nextNumber('cash_closings', 'pv_number', 'PV', 5),
           closing_date: new Date().toISOString().split('T')[0],
           theoretical_balance: theoretical,
           physical_cash_total: reconciliation.physicalCashTotal,
@@ -395,7 +411,7 @@ export async function financeRoutes(app: FastifyInstance) {
           cashier: getSafeUserId(request.user),
           closed_by_name: request.user?.name || '',
           service_name: body.serviceName || 'Caisse Générale',
-        });
+        }));
 
         await createAuditLog({
           userId: request.user!.id,
@@ -403,7 +419,7 @@ export async function financeRoutes(app: FastifyInstance) {
           collectionName: 'cash_closings',
           recordId: record.id,
           newValues: {
-            pvNumber,
+            pvNumber: record.pv_number,
             discrepancy: reconciliation.discrepancy,
             countedTotal: reconciliation.grandTotalCounted,
             status: reconciliation.status,
@@ -500,7 +516,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.status(201).send(record);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors de la création de la charge fixe.' });
+        return sendOperationError(reply, err, 'Erreur lors de la création de la charge fixe.');
       }
     }
   );
@@ -552,7 +568,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.send(updated);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors de la modification de la charge fixe.' });
+        return sendOperationError(reply, err, 'Erreur lors de la modification de la charge fixe.');
       }
     }
   );
@@ -580,7 +596,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.send(updated);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors du changement de statut.' });
+        return sendOperationError(reply, err, 'Erreur lors du changement de statut.');
       }
     }
   );
@@ -685,7 +701,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.send({ message: `${totalGenerated} nouvelle(s) échéance(s) générée(s) sans doublon.`, totalGenerated });
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors de la génération des échéances.' });
+        return sendOperationError(reply, err, 'Erreur lors de la génération des échéances.');
       }
     }
   );
@@ -716,7 +732,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.send(updated);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors de la soumission de l’échéance.' });
+        return sendOperationError(reply, err, 'Erreur lors de la soumission de l’échéance.');
       }
     }
   );
@@ -759,7 +775,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.send(updated);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors de l’approbation de l’échéance.' });
+        return sendOperationError(reply, err, 'Erreur lors de l’approbation de l’échéance.');
       }
     }
   );
@@ -782,7 +798,7 @@ export async function financeRoutes(app: FastifyInstance) {
 
         return reply.send(result);
       } catch (err: any) {
-        return reply.status(400).send({ error: err?.message || 'Erreur lors du décaissement de l’échéance.' });
+        return sendOperationError(reply, err, 'Erreur lors du décaissement de l’échéance.');
       }
     }
   );

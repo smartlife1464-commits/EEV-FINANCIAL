@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../services/api';
@@ -21,6 +21,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { uuidv4 } from '../utils/uuid';
 
 export const FinancialEntryForm: React.FC = () => {
   const navigate = useNavigate();
@@ -40,7 +41,7 @@ export const FinancialEntryForm: React.FC = () => {
 
   const [categoryId, setCategoryId] = useState(queryCategoryId);
   const [serviceId, setServiceId] = useState(queryServiceId);
-  const [amount, setAmount] = useState<number>(100000);
+  const [amount, setAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(PaymentMethod.CASH);
   const [reference, setReference] = useState('');
   const [donorName, setDonorName] = useState('');
@@ -81,6 +82,9 @@ export const FinancialEntryForm: React.FC = () => {
   const splitLabel = split.map((l) => `${l.percentage}`).join(' / ');
   const splitResult = calculateEntryAllocations(amount || 0, rule, targetFundCode, split, remainderFund);
 
+  // Référence unique de la saisie : un double envoi (double clic, nouvelle tentative) n'enregistre qu'une pièce
+  const clientRef = useRef(uuidv4());
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount || amount <= 0 || !Number.isInteger(amount)) {
@@ -95,6 +99,7 @@ export const FinancialEntryForm: React.FC = () => {
     setSubmitting(true);
     try {
       await api.createEntry({
+        clientRef: clientRef.current,
         serviceId: serviceId || undefined,
         categoryId,
         amount,

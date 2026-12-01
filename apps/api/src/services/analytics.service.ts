@@ -1258,7 +1258,10 @@ export class AnalyticsService {
 
 export function toCsv(headers: string[], rows: (string | number | null | undefined)[][]): string {
   const escape = (v: string | number | null | undefined) => {
-    const s = v === null || v === undefined ? '' : String(v);
+    let s = v === null || v === undefined ? '' : String(v);
+    // Injection de formule (CSV injection) : un texte saisi commençant par = + - @ serait exécuté
+    // par Excel / LibreOffice à l'ouverture. Les nombres restent des nombres.
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return '﻿' + [headers.join(';'), ...rows.map((r) => r.map(escape).join(';'))].join('\r\n');

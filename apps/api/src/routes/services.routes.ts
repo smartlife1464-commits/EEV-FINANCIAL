@@ -12,7 +12,7 @@ import { authenticateRequest, requirePermission, requireRoles } from '../middlew
 import { UserRole, AttendanceSheetStatus, ServiceStatus } from '@eev/shared-types';
 import { pb, ensureAdminAuth } from '../services/pocketbase.js';
 import { createAuditLog } from '../services/audit.js';
-import { sendServiceError, pbString, withRelationsList } from '../utils/http.js';
+import { sendServiceError, sendOperationError, pbString, withRelationsList } from '../utils/http.js';
 
 export async function serviceRoutes(app: FastifyInstance) {
   // 1. LES 7 TYPES OFFICIELS DE SERVICES DU MINISTÈRE
@@ -195,7 +195,7 @@ export async function serviceRoutes(app: FastifyInstance) {
 
         return reply.status(201).send(record);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors de l’enregistrement de la fiche.' });
+        return sendOperationError(reply, err, 'Erreur lors de l’enregistrement de la fiche.');
       }
     }
   );
@@ -242,7 +242,7 @@ export async function serviceRoutes(app: FastifyInstance) {
 
         return reply.status(201).send(record);
       } catch (err: any) {
-        return reply.status(500).send({ error: err?.message || 'Erreur lors de l’enregistrement de la fiche.' });
+        return sendOperationError(reply, err, 'Erreur lors de l’enregistrement de la fiche.');
       }
     }
   );

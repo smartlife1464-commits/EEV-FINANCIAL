@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 import '../../../core/format.dart';
 import '../../../core/models.dart';
 import '../../../core/rules.dart';
@@ -42,10 +43,14 @@ class _EntryFormScreenState extends State<EntryFormScreen> {
     super.dispose();
   }
 
+  /// Référence unique de cette saisie : un renvoi (réseau coupé, file hors-ligne) ne crée jamais de doublon.
+  final String _clientRef = const Uuid().v4();
+
   Future<void> _save() async {
     if (_value <= 0) return showToast(context, 'Montant requis', kind: ToastKind.error, detail: 'Saisissez un montant supérieur à 0.');
     if (_category == null) return showToast(context, 'Catégorie requise', kind: ToastKind.error);
     final payload = {
+      'clientRef': _clientRef,
       'categoryId': _category!.s('id'),
       'amount': _value,
       'paymentMethod': _method,
